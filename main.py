@@ -1,9 +1,21 @@
+import math
+
 import pygame
 
 from murim import combat, config
+from murim.ai import DIFFICULTY, SimpleAI
 from murim.fighter import Fighter
 from murim.keyboard_input import read_keyboard_actions
-from murim.ai import SimpleAI, DIFFICULTY
+from murim.match import Match, Phase
+
+DIFFICULTY_NAME = "easy"
+
+
+def new_game():
+    player, enemy = Fighter(), Fighter()
+    match = Match(player, enemy)
+    ai = SimpleAI(enemy, player, **DIFFICULTY[DIFFICULTY_NAME])
+    return player, enemy, match, ai
 
 
 def draw_fighter(screen, f, color):
@@ -32,17 +44,26 @@ def draw_health(screen, f, left, color):
     pygame.draw.rect(screen, (200, 200, 200), outline, 2)
 
 
+def draw_pips(screen, wins, left, needed, color):
+    for i in range(needed):
+        fill = 0 if i < wins else 3
+        pygame.draw.circle(screen, color, (left + 12 + i * 30, 90), 10, fill)
+
+
+def centered(screen, font, text, y, color):
+    surf = font.render(text, True, color)
+    screen.blit(surf, surf.get_rect(center=(config.WIDTH // 2, y)))
+
+
 def main():
     pygame.init()
     screen = pygame.display.set_mode((config.WIDTH, config.HEIGHT))
-    pygame.display.set_caption("MURIM ARENA - M2")
+    pygame.display.set_caption("MURIM ARENA - M4")
     font = pygame.font.SysFont(None, 28)
     big = pygame.font.SysFont(None, 72)
     clock = pygame.time.Clock()
 
-    player = Fighter(x=300)
-    dummy = Fighter(x=700, facing=-1)
-    ai = SimpleAI(dummy, player, **DIFFICULTY["normal"])
+    player, enemy, match, ai = new_game()
     banner, banner_t = "", 0.0
 
     running = True
@@ -54,31 +75,45 @@ def main():
             ):
                 running = False
             if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
-                player, dummy = Fighter(x=300), Fighter(x=700, facing=-1)
-                ai = SimpleAI(dummy, player, **DIFFICULTY["normal"])
+                player, enemy, match, ai = new_game()
 
-        actions = read_keyboard_actions()
-        for attacker, result in combat.step_fight(player, dummy, actions, ai.think(dt), dt):
+        for attacker, result in match.update(
+                read_keyboard_actions(), ai.think(dt), dt):
             banner, banner_t = result.upper(), 0.6
         banner_t = max(0.0, banner_t - dt)
 
         screen.fill((18, 20, 28))
         pygame.draw.line(screen, (90, 80, 70), (0, config.GROUND_Y),
                          (config.WIDTH, config.GROUND_Y), 4)
-        draw_fighter(screen, dummy, (40, 80, 170))
+        draw_fighter(screen, enemy, (40, 80, 170))
         draw_fighter(screen, player, (150, 30, 40))
         draw_health(screen, player, 60, (190, 40, 50))
-        draw_health(screen, dummy, config.WIDTH - 460, (60, 110, 200))
+        draw_health(screen, enemy, config.WIDTH - 460, (60, 110, 200))
+        draw_pips(screen, match.wins[0], 60, match.rounds_to_win, (190, 40, 50))
+        draw_pips(screen, match.wins[1], config.WIDTH - 460,
+                  match.rounds_to_win, (60, 110, 200))
+        centered(screen, big, str(math.ceil(match.time_left)), 60, (230, 230, 230))
 
         hud = (f"FPS {clock.get_fps():.0f} | A/D move, W jump, J attack, "
-               f"K block, R reset, Esc quit")
+               f"K block, R restart, Esc quit")
         screen.blit(font.render(hud, True, (200, 200, 200)), (16, 12))
-        if banner_t > 0:
-            screen.blit(big.render(banner, True, (255, 220, 60)), (540, 120))
-        if dummy.is_ko:
-            screen.blit(big.render("KO - press R", True, (255, 80, 80)), (480, 300))
-        if player.is_ko:
-            screen.blit(big.render("DEFEAT - press R", True, (255, 80, 80)), (440, 300))
+        if banner_t > 0 and match.phase is Phase.FIGHT:
+            centered(screen, big, banner, 140, (255, 220, 60))
+
+        if match.phase is Phase.INTRO:
+            centered(screen, big, f"ROUND {match.round_no}", 300, (255, 220, 60))
+        elif match.phase is Phase.ROUND_END:
+            if match.round_winner is None:
+                msg = "DRAW"
+            elif match.round_winner == 0:
+                msg = f"{match.end_reason}! YOU WIN THE ROUND"
+            else:
+                msg = f"{match.end_reason}! ENEMY WINS THE ROUND"
+            centered(screen, big, msg, 300, (255, 120, 80))
+        elif match.phase is Phase.MATCH_OVER:
+            msg = "VICTORY" if match.match_winner == 0 else "DEFEAT"
+            centered(screen, big, msg, 280, (255, 220, 60))
+            centered(screen, font, "press R to play again", 340, (220, 220, 220))
 
         pygame.display.flip()
 
