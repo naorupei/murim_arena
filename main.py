@@ -3,6 +3,7 @@ import pygame
 from murim import combat, config
 from murim.fighter import Fighter
 from murim.keyboard_input import read_keyboard_actions
+from murim.ai import SimpleAI, DIFFICULTY
 
 
 def draw_fighter(screen, f, color):
@@ -41,6 +42,7 @@ def main():
 
     player = Fighter(x=300)
     dummy = Fighter(x=700, facing=-1)
+    ai = SimpleAI(dummy, player, **DIFFICULTY["normal"])
     banner, banner_t = "", 0.0
 
     running = True
@@ -53,9 +55,10 @@ def main():
                 running = False
             if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
                 player, dummy = Fighter(x=300), Fighter(x=700, facing=-1)
+                ai = SimpleAI(dummy, player, **DIFFICULTY["normal"])
 
         actions = read_keyboard_actions()
-        for attacker, result in combat.step_fight(player, dummy, actions, set(), dt):
+        for attacker, result in combat.step_fight(player, dummy, actions, ai.think(dt), dt):
             banner, banner_t = result.upper(), 0.6
         banner_t = max(0.0, banner_t - dt)
 
@@ -74,6 +77,8 @@ def main():
             screen.blit(big.render(banner, True, (255, 220, 60)), (540, 120))
         if dummy.is_ko:
             screen.blit(big.render("KO - press R", True, (255, 80, 80)), (480, 300))
+        if player.is_ko:
+            screen.blit(big.render("DEFEAT - press R", True, (255, 80, 80)), (440, 300))
 
         pygame.display.flip()
 
