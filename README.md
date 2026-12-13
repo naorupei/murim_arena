@@ -1,2 +1,2 @@
 # murim_arena
-gesture based pvp game 
+Switch to the Master branch to view the project
